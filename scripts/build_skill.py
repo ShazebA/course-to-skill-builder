@@ -19,7 +19,11 @@ from dotenv import load_dotenv
 
 def load_env():
     root = Path(__file__).parent.parent
-    load_dotenv(root / ".env")
+    local_env = root / "environments" / ".env.local"
+    if local_env.exists():
+        load_dotenv(local_env)
+    else:
+        load_dotenv(root / ".env")
 
 
 def sample_screenshots(screenshots_dir: Path, max_n: int) -> list[Path]:

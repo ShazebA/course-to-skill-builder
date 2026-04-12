@@ -12,8 +12,12 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-# Load .env if present
-if [[ -f "$ROOT_DIR/.env" ]]; then
+# Load environments/.env.local if present, fall back to .env
+if [[ -f "$ROOT_DIR/environments/.env.local" ]]; then
+  set -o allexport
+  source "$ROOT_DIR/environments/.env.local"
+  set +o allexport
+elif [[ -f "$ROOT_DIR/.env" ]]; then
   set -o allexport
   source "$ROOT_DIR/.env"
   set +o allexport
