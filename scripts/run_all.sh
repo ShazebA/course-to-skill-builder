@@ -54,7 +54,12 @@ for MP4 in "${MP4_FILES[@]}"; do
     continue
   fi
 
-  SUCCEEDED+=("$LESSON_NAME")
+  SKILL_PKG="$OUTPUT_DIR/$LESSON_NAME/$LESSON_NAME.skill"
+  if [[ -f "$SKILL_PKG" ]]; then
+    SUCCEEDED+=("$LESSON_NAME  →  $SKILL_PKG")
+  else
+    SUCCEEDED+=("$LESSON_NAME")
+  fi
   echo ""
 done
 
