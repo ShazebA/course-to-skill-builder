@@ -1,0 +1,13 @@
+[project]
+name = "course-skill-builder"
+version = "0.1.0"
+description = "CLI pipeline to convert MP4 course videos into Claude SKILL.md files"
+requires-python = ">=3.11"
+dependencies = [
+    "anthropic>=0.40.0",
+    "python-dotenv>=1.0.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
