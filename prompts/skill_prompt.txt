@@ -21,12 +21,19 @@ The screenshots above are sampled evenly from the video and show the actual scre
 
 Now generate the SKILL.md file. Output ONLY the raw markdown — no code fences, no commentary, no preamble. Start directly with the YAML frontmatter.
 
+**Critical formatting rules for the frontmatter:**
+- `name`: kebab-case only (lowercase letters, digits, hyphens). Max 64 characters. No version numbers. Example: `react-use-effect-patterns`
+- `description`: A single string under 1024 characters. No angle brackets (< or >). Write it as a trigger condition — starting with "Use this skill when..." so Claude knows exactly when to apply it.
+- `metadata.source`: The source filename goes here (not at the top level).
+- Do NOT include any other top-level frontmatter fields. Only `name`, `description`, and `metadata` are allowed at the top level.
+
 Use this exact structure:
 
 ---
-name: <kebab-case-name-of-the-skill>
-description: "<One clear sentence describing what this skill enables Claude to do.>"
-source: <lesson-filename.mp4>
+name: <kebab-case-skill-name-max-64-chars>
+description: "Use this skill when <specific trigger condition based on the lesson content>."
+metadata:
+  source: {{SOURCE_FILENAME}}
 ---
 
 # <Skill Title>

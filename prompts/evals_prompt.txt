@@ -1,0 +1,43 @@
+You are helping prepare a Claude skill for quality evaluation. Given a SKILL.md file, generate a set of 16 evaluation test cases that will be used to test whether Claude correctly triggers (or doesn't trigger) this skill.
+
+Here is the SKILL.md content:
+
+<skill>
+{{SKILL_CONTENT}}
+</skill>
+
+---
+
+Generate exactly 16 eval cases:
+- 8 cases where the skill SHOULD trigger (should_trigger: true) — these are prompts where a user genuinely needs this skill
+- 8 cases where the skill should NOT trigger (should_trigger: false) — these are related but different prompts where using this skill would be wrong or irrelevant
+
+Rules for good eval cases:
+- should-trigger prompts must clearly match the skill's specific domain and trigger condition
+- should-not-trigger prompts should be plausible but different — not obviously unrelated, but not a match either
+- Each prompt should be realistic — something a developer would actually type
+- Vary the phrasing: some direct ("how do I..."), some task-based ("I need to..."), some conversational
+
+Output ONLY valid JSON matching this exact schema — no commentary, no code fences:
+
+{
+  "skill": "<skill-name-from-frontmatter>",
+  "evals": [
+    {"id": "t1", "prompt": "...", "should_trigger": true},
+    {"id": "t2", "prompt": "...", "should_trigger": true},
+    {"id": "t3", "prompt": "...", "should_trigger": true},
+    {"id": "t4", "prompt": "...", "should_trigger": true},
+    {"id": "t5", "prompt": "...", "should_trigger": true},
+    {"id": "t6", "prompt": "...", "should_trigger": true},
+    {"id": "t7", "prompt": "...", "should_trigger": true},
+    {"id": "t8", "prompt": "...", "should_trigger": true},
+    {"id": "f1", "prompt": "...", "should_trigger": false},
+    {"id": "f2", "prompt": "...", "should_trigger": false},
+    {"id": "f3", "prompt": "...", "should_trigger": false},
+    {"id": "f4", "prompt": "...", "should_trigger": false},
+    {"id": "f5", "prompt": "...", "should_trigger": false},
+    {"id": "f6", "prompt": "...", "should_trigger": false},
+    {"id": "f7", "prompt": "...", "should_trigger": false},
+    {"id": "f8", "prompt": "...", "should_trigger": false}
+  ]
+}

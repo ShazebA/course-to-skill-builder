@@ -6,24 +6,29 @@ Usage:
     uv run python scripts/build_skill.py output/lesson-01/
 
 Reads transcript.txt and screenshots/ from the lesson folder,
-calls Claude API (with vision), and writes SKILL.md.
+calls Claude API (with vision), writes SKILL.md, validates it,
+packages it as a .skill file, and generates evals.json.
 """
 
 import base64
+import json
 import os
+import re
 import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
 
+ROOT_DIR = Path(__file__).parent.parent
+VENDOR_DIR = ROOT_DIR / "vendor" / "skill-creator"
+
 
 def load_env():
-    root = Path(__file__).parent.parent
-    local_env = root / "environments" / ".env.local"
+    local_env = ROOT_DIR / "environments" / ".env.local"
     if local_env.exists():
         load_dotenv(local_env)
     else:
-        load_dotenv(root / ".env")
+        load_dotenv(ROOT_DIR / ".env")
 
 
 def sample_screenshots(screenshots_dir: Path, max_n: int) -> list[Path]:
@@ -40,31 +45,24 @@ def encode_image(path: Path) -> str:
     return base64.standard_b64encode(path.read_bytes()).decode("utf-8")
 
 
-def load_prompt_template() -> str:
-    prompt_path = Path(__file__).parent.parent / "prompts" / "skill_prompt.txt"
-    if not prompt_path.exists():
-        raise FileNotFoundError(f"Prompt template not found: {prompt_path}")
-    return prompt_path.read_text(encoding="utf-8")
+def load_prompt(name: str) -> str:
+    path = ROOT_DIR / "prompts" / name
+    if not path.exists():
+        raise FileNotFoundError(f"Prompt not found: {path}")
+    return path.read_text(encoding="utf-8")
 
 
-def build_message_content(prompt_template: str, transcript: str, screenshots: list[Path]) -> list[dict]:
-    content = []
+def build_skill_message(prompt_template: str, transcript: str, screenshots: list[Path], source_filename: str) -> list[dict]:
+    prompt_text = prompt_template.replace("{{TRANSCRIPT}}", transcript).replace("{{SOURCE_FILENAME}}", source_filename)
+    content = [{"type": "text", "text": prompt_text}]
 
-    # Inject transcript into the prompt template
-    prompt_text = prompt_template.replace("{{TRANSCRIPT}}", transcript)
-    content.append({"type": "text", "text": prompt_text})
-
-    # Interleave screenshots
     if screenshots:
         content.append({
             "type": "text",
             "text": f"\n\nHere are {len(screenshots)} screenshots sampled evenly from the lesson video:\n"
         })
         for i, img_path in enumerate(screenshots, 1):
-            content.append({
-                "type": "text",
-                "text": f"Screenshot {i} of {len(screenshots)} ({img_path.stem}):"
-            })
+            content.append({"type": "text", "text": f"Screenshot {i} of {len(screenshots)} ({img_path.stem}):"})
             content.append({
                 "type": "image",
                 "source": {
@@ -74,12 +72,83 @@ def build_message_content(prompt_template: str, transcript: str, screenshots: li
                 },
             })
 
-    content.append({
-        "type": "text",
-        "text": "\n\nNow generate the SKILL.md file exactly as specified above."
-    })
-
+    content.append({"type": "text", "text": "\n\nNow generate the SKILL.md file exactly as specified above."})
     return content
+
+
+def strip_code_fences(text: str) -> str:
+    if text.startswith("```"):
+        lines = text.splitlines()
+        if lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        return "\n".join(lines)
+    return text
+
+
+def validate_skill(lesson_dir: Path) -> bool:
+    """Run quick_validate.py from the vendored skill-creator toolkit."""
+    if not VENDOR_DIR.exists():
+        print("Warning: vendor/skill-creator/ not found. Run: bash scripts/fetch_skill_creator.sh", file=sys.stderr)
+        return True  # Don't block pipeline if vendor scripts are missing
+
+    # Import directly with vendor dir on sys.path
+    if str(VENDOR_DIR) not in sys.path:
+        sys.path.insert(0, str(VENDOR_DIR))
+
+    from quick_validate import validate_skill as _validate
+    valid, message = _validate(lesson_dir)
+    if valid:
+        print(f"==> Validation passed: {message}")
+    else:
+        print(f"Error: Validation failed: {message}", file=sys.stderr)
+    return valid
+
+
+def package_skill(lesson_dir: Path) -> Path | None:
+    """Run package_skill.py from the vendored skill-creator toolkit."""
+    if not VENDOR_DIR.exists():
+        print("Warning: vendor/skill-creator/ not found. Skipping packaging.", file=sys.stderr)
+        return None
+
+    if str(VENDOR_DIR) not in sys.path:
+        sys.path.insert(0, str(VENDOR_DIR))
+
+    from package_skill import package_skill as _package
+    result = _package(lesson_dir, lesson_dir)
+    return result
+
+
+def generate_evals(client, model: str, skill_content: str, lesson_dir: Path) -> None:
+    """Generate evals.json using a second Claude API call. Best-effort — won't fail the pipeline."""
+    try:
+        evals_prompt = load_prompt("evals_prompt.txt")
+    except FileNotFoundError:
+        print("Warning: evals_prompt.txt not found. Skipping evals generation.", file=sys.stderr)
+        return
+
+    prompt_text = evals_prompt.replace("{{SKILL_CONTENT}}", skill_content)
+
+    try:
+        response = client.messages.create(
+            model=model,
+            max_tokens=2048,
+            messages=[{"role": "user", "content": prompt_text}],
+        )
+        raw = response.content[0].text.strip()
+
+        # Strip any accidental code fences
+        raw = strip_code_fences(raw)
+        # Strip json language hint if present
+        raw = re.sub(r'^json\s*', '', raw, flags=re.IGNORECASE)
+
+        evals_data = json.loads(raw)
+        evals_path = lesson_dir / "evals.json"
+        evals_path.write_text(json.dumps(evals_data, indent=2) + "\n", encoding="utf-8")
+        print(f"==> evals.json written to {evals_path} ({len(evals_data.get('evals', []))} cases)")
+    except Exception as e:
+        print(f"Warning: Could not generate evals.json: {e}", file=sys.stderr)
 
 
 def main():
@@ -102,7 +171,7 @@ def main():
 
     api_key = os.getenv("ANTHROPIC_API_KEY")
     if not api_key:
-        print("Error: ANTHROPIC_API_KEY is not set in .env", file=sys.stderr)
+        print("Error: ANTHROPIC_API_KEY is not set in environments/.env.local", file=sys.stderr)
         sys.exit(1)
 
     model = os.getenv("MODEL", "claude-sonnet-4-6")
@@ -121,12 +190,11 @@ def main():
     print(f"==> Using {len(screenshots)} screenshots (max {max_screenshots})")
 
     try:
-        prompt_template = load_prompt_template()
+        skill_prompt = load_prompt("skill_prompt.txt")
     except FileNotFoundError as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
 
-    # Lazy import so startup errors are clear
     try:
         import anthropic
     except ImportError:
@@ -134,9 +202,12 @@ def main():
         sys.exit(1)
 
     client = anthropic.Anthropic(api_key=api_key)
-    message_content = build_message_content(prompt_template, transcript, screenshots)
 
-    print(f"==> Calling Claude API ({model})...")
+    # --- Phase 1: Generate SKILL.md ---
+    source_filename = lesson_name + ".mp4"
+    message_content = build_skill_message(skill_prompt, transcript, screenshots, source_filename)
+
+    print(f"==> Calling Claude API ({model}) for skill generation...")
     try:
         response = client.messages.create(
             model=model,
@@ -147,21 +218,28 @@ def main():
         print(f"Error: Claude API call failed: {e}", file=sys.stderr)
         sys.exit(1)
 
-    skill_content = response.content[0].text.strip()
-
-    # Strip accidental code fences if Claude wrapped the output
-    if skill_content.startswith("```"):
-        lines = skill_content.splitlines()
-        # Remove first and last fence lines
-        if lines[0].startswith("```"):
-            lines = lines[1:]
-        if lines and lines[-1].strip() == "```":
-            lines = lines[:-1]
-        skill_content = "\n".join(lines)
+    skill_content = strip_code_fences(response.content[0].text.strip())
 
     output_path = lesson_dir / "SKILL.md"
     output_path.write_text(skill_content + "\n", encoding="utf-8")
     print(f"==> SKILL.md written to {output_path}")
+
+    # --- Phase 2: Validate ---
+    print("==> Validating SKILL.md...")
+    if not validate_skill(lesson_dir):
+        sys.exit(1)
+
+    # --- Phase 3: Package ---
+    print("==> Packaging skill...")
+    skill_file = package_skill(lesson_dir)
+    if skill_file:
+        print(f"==> Packaged: {skill_file}")
+
+    # --- Phase 4: Generate evals.json (best-effort) ---
+    print("==> Generating evals.json...")
+    generate_evals(client, model, skill_content, lesson_dir)
+
+    print(f"==> Done: {lesson_name}")
 
 
 if __name__ == "__main__":
