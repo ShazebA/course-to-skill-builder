@@ -1,4 +1,5 @@
 .env
+environments/
 input/
 output/
 *.bin

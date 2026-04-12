@@ -13,8 +13,8 @@ A local CLI pipeline that converts MP4 course videos into structured `SKILL.md` 
 uv sync
 
 # 2. Configure environment
-cp .env.example .env
-# Edit .env and add your ANTHROPIC_API_KEY
+cp .env.example environments/.env.local
+# Edit environments/.env.local and add your ANTHROPIC_API_KEY
 ```
 
 ---
