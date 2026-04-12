@@ -11,6 +11,7 @@ packages it as a .skill file, and generates evals.json.
 """
 
 import base64
+import io
 import json
 import os
 import re
@@ -41,8 +42,16 @@ def sample_screenshots(screenshots_dir: Path, max_n: int) -> list[Path]:
     return [files[int(i * step)] for i in range(max_n)]
 
 
-def encode_image(path: Path) -> str:
-    return base64.standard_b64encode(path.read_bytes()).decode("utf-8")
+def encode_image(path: Path, max_width: int) -> str:
+    from PIL import Image
+    with Image.open(path) as img:
+        w, h = img.size
+        if w > max_width:
+            new_h = int(h * max_width / w)
+            img = img.resize((max_width, new_h), Image.LANCZOS)
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=85)
+        return base64.standard_b64encode(buf.getvalue()).decode("utf-8")
 
 
 def load_prompt(name: str) -> str:
@@ -52,7 +61,7 @@ def load_prompt(name: str) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def build_skill_message(prompt_template: str, transcript: str, screenshots: list[Path], source_filename: str) -> list[dict]:
+def build_skill_message(prompt_template: str, transcript: str, screenshots: list[Path], source_filename: str, max_width: int) -> list[dict]:
     prompt_text = prompt_template.replace("{{TRANSCRIPT}}", transcript).replace("{{SOURCE_FILENAME}}", source_filename)
     content = [{"type": "text", "text": prompt_text}]
 
@@ -68,7 +77,7 @@ def build_skill_message(prompt_template: str, transcript: str, screenshots: list
                 "source": {
                     "type": "base64",
                     "media_type": "image/jpeg",
-                    "data": encode_image(img_path),
+                    "data": encode_image(img_path, max_width),
                 },
             })
 
@@ -176,6 +185,7 @@ def main():
 
     model = os.getenv("MODEL", "claude-sonnet-4-6")
     max_screenshots = int(os.getenv("MAX_SCREENSHOTS", "20"))
+    screenshot_width = int(os.getenv("SCREENSHOT_WIDTH", "1280"))
     lesson_name = lesson_dir.name
 
     print(f"==> Building skill for: {lesson_name}")
@@ -205,7 +215,8 @@ def main():
 
     # --- Phase 1: Generate SKILL.md ---
     source_filename = lesson_name + ".mp4"
-    message_content = build_skill_message(skill_prompt, transcript, screenshots, source_filename)
+    print(f"==> Resizing screenshots to max {screenshot_width}px wide")
+    message_content = build_skill_message(skill_prompt, transcript, screenshots, source_filename, screenshot_width)
 
     print(f"==> Calling Claude API ({model}) for skill generation...")
     try:
