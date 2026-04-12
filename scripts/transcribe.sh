@@ -71,7 +71,10 @@ else
     -otxt \
     -ovtt \
     --no-fallback \
-    --suppress-nst
+    --suppress-nst \
+    --max-context 0 \
+    --temperature 0.0 \
+    --temperature-inc 0.0
 
   if [[ ! -f "$OUTPUT_DIR/audio.txt" ]]; then
     echo "Error: whisper-cli did not produce audio.txt — transcription failed" >&2
