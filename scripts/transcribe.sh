@@ -67,9 +67,9 @@ else
   whisper-cli \
     -m "$WHISPER_MODEL" \
     -f "$AUDIO_FILE" \
-    --output-txt \
-    --output-vtt \
-    -o "$OUTPUT_DIR"
+    -of "$OUTPUT_DIR/audio" \
+    --no-fallback \
+    --suppress-nst
 
   if [[ -f "$OUTPUT_DIR/audio.txt" ]]; then
     mv "$OUTPUT_DIR/audio.txt" "$OUTPUT_DIR/transcript.txt"
