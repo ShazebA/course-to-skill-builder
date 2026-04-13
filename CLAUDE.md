@@ -30,6 +30,7 @@ cp .env.example environments/.env.local
 | `uv run python scripts/batch_transcribe.py` | Transcribe all MP4s in `input/` (3 concurrent) |
 | `uv run python scripts/build_skill.py output/lesson-01/` | Generate, validate, and package SKILL.md |
 | `uv run python scripts/build_skill.py output/module-1/` | Build one combined skill from multiple lesson subfolders |
+| `uv run python scripts/synthesize_skill.py output/a/ output/b/ --output output/new/` | Synthesize a new skill from existing skills |
 | `bash scripts/run_all.sh` | Process all MP4s in `input/` (resumable) |
 | `uv run python scripts/agent.py output/` | Chat with an agent powered by all generated skills |
 
@@ -58,6 +59,16 @@ output/
 uv run python scripts/build_skill.py output/module-1/
 ```
 Auto-detected when the folder has no `transcript.txt` but contains transcribed lesson subfolders. Transcripts are concatenated with lesson headers; screenshots are sampled evenly across all lessons. Produces `SKILL.md`, `.skill`, and `evals.json` in `output/module-1/`.
+
+**Synthesize a new skill from existing skills:**
+```bash
+# From specific skill folders
+uv run python scripts/synthesize_skill.py output/lesson-a/ output/lesson-b/ output/lesson-c/ --output output/master-skill/
+
+# From a parent folder (all subfolders with SKILL.md are used as sources)
+uv run python scripts/synthesize_skill.py output/module-1/ --output output/module-1-synthesized/
+```
+Reads the `SKILL.md` from each source, sends them all to Claude, and generates a new unified skill that merges the knowledge. Validates, packages, and generates `evals.json` in the output folder.
 
 **Chat with a skills agent:**
 ```bash
