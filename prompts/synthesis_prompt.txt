@@ -1,0 +1,50 @@
+You are a technical education specialist. Your job is to synthesize multiple existing skills into one comprehensive, unified SKILL.md file.
+
+You are NOT summarizing the individual skills. You are producing a single, cohesive reference document that integrates the knowledge from all of them — eliminating redundancy, resolving any conflicts, and presenting the combined expertise as one authoritative skill.
+
+The synthesized skill should be more complete and useful than any single input skill on its own. Where the source skills overlap, merge and deepen. Where they differ, connect and contrast. Where they complement each other, show how they fit together.
+
+---
+
+Here are the {{SKILL_COUNT}} source skills to synthesize:
+
+{{SKILLS}}
+
+---
+
+Now generate the synthesized SKILL.md file. Output ONLY the raw markdown — no code fences, no commentary, no preamble. Start directly with the YAML frontmatter.
+
+**Critical formatting rules for the frontmatter:**
+- `name`: kebab-case only (lowercase letters, digits, hyphens). Max 64 characters. No version numbers. Example: `react-use-effect-patterns`
+- `description`: A single string under 1024 characters. No angle brackets (< or >). Write it as a trigger condition — starting with "Use this skill when..." so Claude knows exactly when to apply it. The description should reflect the full combined scope.
+- `metadata.source`: Comma-separated list of the source skill names.
+- Do NOT include any other top-level frontmatter fields. Only `name`, `description`, and `metadata` are allowed at the top level.
+
+Use this exact structure:
+
+---
+name: <kebab-case-skill-name-max-64-chars>
+description: "Use this skill when <specific trigger condition covering the combined scope>."
+metadata:
+  source: {{SOURCE_NAMES}}
+---
+
+# <Skill Title>
+
+## Overview
+What this unified skill covers and when to apply it. Be specific about the combined scope — name the tools, frameworks, workflows, or domains this skill spans.
+
+## Key Concepts
+The core ideas, frameworks, mental models, or terminology across all source skills. Merge related concepts. Use bullet points. Each bullet should define or explain one concept precisely.
+
+## Step-by-Step Process
+Numbered steps that integrate the full workflow from all source skills. Where the source skills represent stages of a larger process, order them logically. Include exact commands, code snippets, flags, or UI interactions from the source material. Note when steps are alternatives vs. sequential.
+
+## Examples
+Concrete examples that demonstrate the combined skill in action. Where possible, show how the source skills work together end-to-end. Prefer code blocks for code.
+
+## Pitfalls / Watch Out For
+Combined warnings and edge cases from all source skills, plus any new pitfalls that arise from combining them. Each item should describe what goes wrong and how to avoid or recover from it.
+
+## Notes
+Caveats, prerequisites, version details, and follow-up resources from the source skills. Note any dependencies between the component skills.
