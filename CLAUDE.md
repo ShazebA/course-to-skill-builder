@@ -29,6 +29,7 @@ cp .env.example environments/.env.local
 | `bash scripts/transcribe.sh input/lesson-01.mp4` | Transcribe one MP4 + extract screenshots |
 | `uv run python scripts/build_skill.py output/lesson-01/` | Generate, validate, and package SKILL.md |
 | `bash scripts/run_all.sh` | Process all MP4s in `input/` (resumable) |
+| `uv run python scripts/agent.py output/` | Chat with an agent powered by all generated skills |
 
 **Single lesson end-to-end:**
 ```bash
@@ -42,6 +43,12 @@ bash scripts/run_all.sh
 ```
 
 Re-running `run_all.sh` skips any lesson that already has a `SKILL.md`. To reprocess a lesson, delete its `SKILL.md` and re-run.
+
+**Chat with a skills agent:**
+```bash
+uv run python scripts/agent.py output/
+```
+Scans `output/` for all `SKILL.md` files, loads them as a skill index, then starts an interactive chat loop. Claude will call the relevant skill on demand when you ask questions about course topics. Type `quit` to exit.
 
 ---
 
