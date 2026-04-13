@@ -54,6 +54,53 @@ def encode_image(path: Path, max_width: int) -> str:
         return base64.standard_b64encode(buf.getvalue()).decode("utf-8")
 
 
+SKIP_FILES = {"transcript.txt", "transcript.vtt", "SKILL.md", "evals.json", "audio.wav"}
+SKIP_SUFFIXES = {".jpg", ".jpeg", ".png", ".skill", ".pyc"}
+SKIP_DIRS = {"screenshots", "__pycache__"}
+
+
+def extract_supplementary(lesson_dir: Path) -> list[tuple[str, str]]:
+    """Return [(filename, text)] for any docx/xlsx/csv files in the lesson folder."""
+    results = []
+    for path in sorted(lesson_dir.iterdir()):
+        if path.is_dir() and path.name in SKIP_DIRS:
+            continue
+        if path.name in SKIP_FILES or path.suffix.lower() in SKIP_SUFFIXES:
+            continue
+        text = None
+        if path.suffix.lower() == ".docx":
+            try:
+                from docx import Document
+                doc = Document(path)
+                text = "\n".join(p.text for p in doc.paragraphs if p.text.strip())
+            except Exception as e:
+                print(f"Warning: could not read {path.name}: {e}", file=sys.stderr)
+        elif path.suffix.lower() in (".xlsx", ".xls"):
+            try:
+                import openpyxl
+                wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+                rows = []
+                for sheet in wb.worksheets:
+                    rows.append(f"[Sheet: {sheet.title}]")
+                    for row in sheet.iter_rows(values_only=True):
+                        line = "\t".join("" if v is None else str(v) for v in row)
+                        if line.strip():
+                            rows.append(line)
+                text = "\n".join(rows)
+            except Exception as e:
+                print(f"Warning: could not read {path.name}: {e}", file=sys.stderr)
+        elif path.suffix.lower() == ".csv":
+            try:
+                import csv
+                with path.open(newline="", encoding="utf-8-sig") as f:
+                    text = "\n".join("\t".join(row) for row in csv.reader(f))
+            except Exception as e:
+                print(f"Warning: could not read {path.name}: {e}", file=sys.stderr)
+        if text and text.strip():
+            results.append((path.name, text.strip()))
+    return results
+
+
 def load_prompt(name: str) -> str:
     path = ROOT_DIR / "prompts" / name
     if not path.exists():
@@ -61,9 +108,20 @@ def load_prompt(name: str) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def build_skill_message(prompt_template: str, transcript: str, screenshots: list[Path], source_filename: str, max_width: int) -> list[dict]:
+def build_skill_message(prompt_template: str, transcript: str, screenshots: list[Path], source_filename: str, max_width: int, supplementary: list[tuple[str, str]] | None = None) -> list[dict]:
     prompt_text = prompt_template.replace("{{TRANSCRIPT}}", transcript).replace("{{SOURCE_FILENAME}}", source_filename)
     content = [{"type": "text", "text": prompt_text}]
+
+    if supplementary:
+        content.append({
+            "type": "text",
+            "text": f"\n\nThe following {len(supplementary)} supplementary file(s) were provided alongside the video. Treat them as additional source material when generating the skill:\n"
+        })
+        for filename, text in supplementary:
+            content.append({
+                "type": "text",
+                "text": f"\n--- {filename} ---\n{text}\n--- end of {filename} ---"
+            })
 
     if screenshots:
         content.append({
@@ -199,6 +257,12 @@ def main():
     screenshots = sample_screenshots(screenshots_dir, max_screenshots) if screenshots_dir.exists() else []
     print(f"==> Using {len(screenshots)} screenshots (max {max_screenshots})")
 
+    supplementary = extract_supplementary(lesson_dir)
+    if supplementary:
+        print(f"==> Found {len(supplementary)} supplementary file(s): {', '.join(f for f, _ in supplementary)}")
+    else:
+        print("==> No supplementary files found")
+
     try:
         skill_prompt = load_prompt("skill_prompt.txt")
     except FileNotFoundError as e:
@@ -216,7 +280,7 @@ def main():
     # --- Phase 1: Generate SKILL.md ---
     source_filename = lesson_name + ".mp4"
     print(f"==> Resizing screenshots to max {screenshot_width}px wide")
-    message_content = build_skill_message(skill_prompt, transcript, screenshots, source_filename, screenshot_width)
+    message_content = build_skill_message(skill_prompt, transcript, screenshots, source_filename, screenshot_width, supplementary)
 
     print(f"==> Calling Claude API ({model}) for skill generation...")
     try:

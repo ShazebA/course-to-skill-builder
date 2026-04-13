@@ -67,16 +67,21 @@ else
   whisper-cli \
     -m "$WHISPER_MODEL" \
     -f "$AUDIO_FILE" \
-    --output-txt \
-    --output-vtt \
-    -o "$OUTPUT_DIR"
+    -of "$OUTPUT_DIR/audio" \
+    -otxt \
+    -ovtt \
+    --no-fallback \
+    --suppress-nst \
+    --max-context 0 \
+    --temperature 0.0 \
+    --temperature-inc 0.0
 
-  if [[ -f "$OUTPUT_DIR/audio.txt" ]]; then
-    mv "$OUTPUT_DIR/audio.txt" "$OUTPUT_DIR/transcript.txt"
+  if [[ ! -f "$OUTPUT_DIR/audio.txt" ]]; then
+    echo "Error: whisper-cli did not produce audio.txt — transcription failed" >&2
+    exit 1
   fi
-  if [[ -f "$OUTPUT_DIR/audio.vtt" ]]; then
-    mv "$OUTPUT_DIR/audio.vtt" "$OUTPUT_DIR/transcript.vtt"
-  fi
+  mv "$OUTPUT_DIR/audio.txt" "$OUTPUT_DIR/transcript.txt"
+  [[ -f "$OUTPUT_DIR/audio.vtt" ]] && mv "$OUTPUT_DIR/audio.vtt" "$OUTPUT_DIR/transcript.vtt"
 
   rm -f "$AUDIO_FILE"
   echo "==> Transcript written to $OUTPUT_DIR/transcript.txt"
