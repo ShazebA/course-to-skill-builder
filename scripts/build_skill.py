@@ -3,11 +3,18 @@
 build_skill.py — Step 2 of the Course Skill Builder pipeline
 
 Usage:
+    # Single lesson
     uv run python scripts/build_skill.py output/lesson-01/
 
-Reads transcript.txt and screenshots/ from the lesson folder,
-calls Claude API (with vision), writes SKILL.md, validates it,
-packages it as a .skill file, and generates evals.json.
+    # Combined skill from multiple lessons
+    uv run python scripts/build_skill.py output/module-1/
+    # where output/module-1/ contains transcribed lesson subfolders
+
+Single mode: reads transcript.txt and screenshots/ directly from the folder.
+Combined mode: auto-detected when the folder contains transcribed lesson subdirs
+  instead of a direct transcript.txt. Transcripts are concatenated with lesson
+  headers; screenshots are sampled evenly across all lessons.
+In both modes: validates, packages as a .skill file, and generates evals.json.
 """
 
 import base64
@@ -98,6 +105,51 @@ def extract_supplementary(lesson_dir: Path) -> list[tuple[str, str]]:
                 print(f"Warning: could not read {path.name}: {e}", file=sys.stderr)
         if text and text.strip():
             results.append((path.name, text.strip()))
+    return results
+
+
+def get_lesson_subdirs(folder: Path) -> list[Path]:
+    """Return sorted subdirs that contain a transcript.txt — i.e. transcribed lessons."""
+    return sorted(
+        d for d in folder.iterdir()
+        if d.is_dir() and (d / "transcript.txt").exists()
+    )
+
+
+def is_combined(folder: Path) -> bool:
+    """True if folder contains lesson subdirs rather than a direct transcript.txt."""
+    return not (folder / "transcript.txt").exists() and bool(get_lesson_subdirs(folder))
+
+
+def load_combined_transcript(lesson_subdirs: list[Path]) -> str:
+    parts = []
+    for i, lesson_dir in enumerate(lesson_subdirs, 1):
+        transcript = (lesson_dir / "transcript.txt").read_text(encoding="utf-8").strip()
+        parts.append(f"=== Lesson {i}: {lesson_dir.name} ===\n\n{transcript}")
+    return "\n\n".join(parts)
+
+
+def load_combined_screenshots(lesson_subdirs: list[Path], max_n: int) -> list[Path]:
+    """Sample up to max_n screenshots spread evenly across all lessons."""
+    per_lesson = max(1, max_n // len(lesson_subdirs))
+    result = []
+    for lesson_dir in lesson_subdirs:
+        screenshots_dir = lesson_dir / "screenshots"
+        if screenshots_dir.exists():
+            result.extend(sample_screenshots(screenshots_dir, per_lesson))
+    # Final trim in case rounding pushed us over
+    if len(result) > max_n:
+        step = len(result) / max_n
+        result = [result[int(i * step)] for i in range(max_n)]
+    return result
+
+
+def load_combined_supplementary(lesson_subdirs: list[Path]) -> list[tuple[str, str]]:
+    """Collect supplementary files from all lesson subdirs, prefixed with lesson name."""
+    results = []
+    for lesson_dir in lesson_subdirs:
+        for filename, text in extract_supplementary(lesson_dir):
+            results.append((f"{lesson_dir.name}/{filename}", text))
     return results
 
 
@@ -231,11 +283,6 @@ def main():
         print(f"Error: not a directory: {lesson_dir}", file=sys.stderr)
         sys.exit(1)
 
-    transcript_path = lesson_dir / "transcript.txt"
-    if not transcript_path.exists():
-        print(f"Error: transcript.txt not found in {lesson_dir}", file=sys.stderr)
-        sys.exit(1)
-
     api_key = os.getenv("ANTHROPIC_API_KEY")
     if not api_key:
         print("Error: ANTHROPIC_API_KEY is not set in environments/.env.local", file=sys.stderr)
@@ -246,18 +293,39 @@ def main():
     screenshot_width = int(os.getenv("SCREENSHOT_WIDTH", "1280"))
     lesson_name = lesson_dir.name
 
-    print(f"==> Building skill for: {lesson_name}")
+    # --- Detect single vs combined mode ---
+    if is_combined(lesson_dir):
+        lesson_subdirs = get_lesson_subdirs(lesson_dir)
+        print(f"==> Building combined skill for: {lesson_name} ({len(lesson_subdirs)} lessons)")
+        for sub in lesson_subdirs:
+            print(f"      - {sub.name}")
 
-    transcript = transcript_path.read_text(encoding="utf-8").strip()
-    if not transcript:
-        print("Error: transcript.txt is empty", file=sys.stderr)
-        sys.exit(1)
+        transcript = load_combined_transcript(lesson_subdirs)
+        screenshots = load_combined_screenshots(lesson_subdirs, max_screenshots)
+        supplementary = load_combined_supplementary(lesson_subdirs)
+        source_filename = lesson_name  # no .mp4 for combined
+    else:
+        transcript_path = lesson_dir / "transcript.txt"
+        if not transcript_path.exists():
+            print(
+                f"Error: no transcript.txt in {lesson_dir} and no transcribed lesson subdirs found.\n"
+                f"Run transcribe.sh first, or place transcribed lesson folders inside this directory.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
 
-    screenshots_dir = lesson_dir / "screenshots"
-    screenshots = sample_screenshots(screenshots_dir, max_screenshots) if screenshots_dir.exists() else []
+        print(f"==> Building skill for: {lesson_name}")
+        transcript = transcript_path.read_text(encoding="utf-8").strip()
+        if not transcript:
+            print("Error: transcript.txt is empty", file=sys.stderr)
+            sys.exit(1)
+
+        screenshots_dir = lesson_dir / "screenshots"
+        screenshots = sample_screenshots(screenshots_dir, max_screenshots) if screenshots_dir.exists() else []
+        supplementary = extract_supplementary(lesson_dir)
+        source_filename = lesson_name + ".mp4"
+
     print(f"==> Using {len(screenshots)} screenshots (max {max_screenshots})")
-
-    supplementary = extract_supplementary(lesson_dir)
     if supplementary:
         print(f"==> Found {len(supplementary)} supplementary file(s): {', '.join(f for f, _ in supplementary)}")
     else:
@@ -278,7 +346,6 @@ def main():
     client = anthropic.Anthropic(api_key=api_key)
 
     # --- Phase 1: Generate SKILL.md ---
-    source_filename = lesson_name + ".mp4"
     print(f"==> Resizing screenshots to max {screenshot_width}px wide")
     message_content = build_skill_message(skill_prompt, transcript, screenshots, source_filename, screenshot_width, supplementary)
 

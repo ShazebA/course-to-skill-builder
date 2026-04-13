@@ -27,7 +27,9 @@ cp .env.example environments/.env.local
 | Command | What it does |
 |---|---|
 | `bash scripts/transcribe.sh input/lesson-01.mp4` | Transcribe one MP4 + extract screenshots |
+| `uv run python scripts/batch_transcribe.py` | Transcribe all MP4s in `input/` (3 concurrent) |
 | `uv run python scripts/build_skill.py output/lesson-01/` | Generate, validate, and package SKILL.md |
+| `uv run python scripts/build_skill.py output/module-1/` | Build one combined skill from multiple lesson subfolders |
 | `bash scripts/run_all.sh` | Process all MP4s in `input/` (resumable) |
 | `uv run python scripts/agent.py output/` | Chat with an agent powered by all generated skills |
 
@@ -43,6 +45,19 @@ bash scripts/run_all.sh
 ```
 
 Re-running `run_all.sh` skips any lesson that already has a `SKILL.md`. To reprocess a lesson, delete its `SKILL.md` and re-run.
+
+**Combined skill from multiple lessons:**
+```
+output/
+└── module-1/               ← run build_skill.py on this
+    ├── lesson-01-intro/    ← already transcribed
+    ├── lesson-02-deep-dive/
+    └── lesson-03-wrap-up/
+```
+```bash
+uv run python scripts/build_skill.py output/module-1/
+```
+Auto-detected when the folder has no `transcript.txt` but contains transcribed lesson subfolders. Transcripts are concatenated with lesson headers; screenshots are sampled evenly across all lessons. Produces `SKILL.md`, `.skill`, and `evals.json` in `output/module-1/`.
 
 **Chat with a skills agent:**
 ```bash
